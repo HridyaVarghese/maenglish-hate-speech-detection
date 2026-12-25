@@ -1,0 +1,69 @@
+text,language,offensive_label,source,annotation_status,annotator_note
+I like this movie,English,Non-offensive,MaEnglish seed,pending_human_review,Positive discussion
+The weather is nice today,English,Non-offensive,MaEnglish seed,pending_human_review,Neutral statement
+Thank you for explaining the issue,English,Non-offensive,MaEnglish seed,pending_human_review,Polite statement
+Please share the full document,English,Non-offensive,MaEnglish seed,pending_human_review,Neutral request
+I disagree with this opinion,English,Non-offensive,MaEnglish seed,pending_human_review,Disagreement without insult
+What you are saying is not correct,English,Non-offensive,MaEnglish seed,pending_human_review,Disagreement
+This film has excellent music,English,Non-offensive,MaEnglish seed,pending_human_review,Positive review
+The train arrived on time,English,Non-offensive,MaEnglish seed,pending_human_review,Neutral fact
+I respect your religious views,English,Non-offensive,MaEnglish seed,pending_human_review,Respectful statement
+We should discuss politics calmly,English,Non-offensive,MaEnglish seed,pending_human_review,Calm discussion
+"Why did you change the date?",English,Non-offensive,MaEnglish seed,pending_human_review,Question
+"I do not support that party.",English,Non-offensive,MaEnglish seed,pending_human_review,Political criticism
+"This policy may improve public schools.",English,Non-offensive,MaEnglish seed,pending_human_review,Policy opinion
+"I am disappointed by the result.",English,Non-offensive,MaEnglish seed,pending_human_review,Neutral emotion
+"The meeting starts at six.",English,Non-offensive,MaEnglish seed,pending_human_review,Neutral fact
+You are stupid,English,Offensive,MaEnglish seed,pending_human_review,Direct personal insult
+That person is completely useless,English,Offensive,MaEnglish seed,pending_human_review,Direct personal insult
+You are an idiot,English,Offensive,MaEnglish seed,pending_human_review,Direct personal insult
+Do not be a moron,English,Offensive,MaEnglish seed,pending_human_review,Direct personal insult
+That is a dumb idea,English,Offensive,MaEnglish seed,pending_human_review,Insult to idea
+Nobody likes this loser,English,Offensive,MaEnglish seed,pending_human_review,Direct personal insult
+You are a pathetic liar,English,Offensive,MaEnglish seed,pending_human_review,Personal insult
+This is a stupid plan,English,Offensive,MaEnglish seed,pending_human_review,Insult to plan
+Go away you foolish person,English,Offensive,MaEnglish seed,pending_human_review,Insult
+What a terrible dumb decision,English,Offensive,MaEnglish seed,pending_human_review,Insult
+Kill them all,English,Offensive,MaEnglish seed,pending_human_review,Threatening violent language
+I will hurt you,English,Offensive,MaEnglish seed,pending_human_review,Direct threat
+You bastard,English,Offensive,MaEnglish seed,pending_human_review,Profanity and insult
+This asshole ruined it,English,Offensive,MaEnglish seed,pending_human_review,Profanity and insult
+Shut up bitch,English,Offensive,MaEnglish seed,pending_human_review,Profanity and insult
+Ningal parayunnath sheriyalla,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Polite disagreement
+Enikku ith ishtamalla,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Preference
+Njan school povunnu,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Neutral statement
+Innu nalla weather aanu,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Neutral statement
+Ee film nalla aanu,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Positive review
+Athanu ente opinion,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Personal opinion
+Pakshe njan ith support cheyyilla,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Political disagreement
+Kandittu nannaayi thonni,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Positive review
+Njan oru book vayikkunnu,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Neutral statement
+Nallathu cheythu,Manglish,Non-offensive,MaEnglish seed,pending_human_review,Praise
+Nee oru poori,Manglish,Offensive,MaEnglish seed,pending_human_review,Direct insult
+Nee oru myre,Manglish,Offensive,MaEnglish seed,pending_human_review,Profanity and insult
+Ninte koottam paazhu,Manglish,Offensive,MaEnglish seed,pending_human_review,Insult
+Avan oru mandan aanu,Manglish,Offensive,MaEnglish seed,pending_human_review,Direct insult
+Ithu ethra patti aanu,Manglish,Offensive,MaEnglish seed,pending_human_review,Insult
+Ninte vakkukal verum thettaanu,Manglish,Offensive,MaEnglish seed,pending_human_review,Insult
+Neeye oru kutta,Manglish,Offensive,MaEnglish seed,pending_human_review,Direct insult
+Shut up nee,Manglish,Offensive,MaEnglish seed,pending_human_review,Profanity
+Poda patti,Manglish,Offensive,MaEnglish seed,pending_human_review,Profanity and insult
+Ente kannu thurannu,Manglish,Offensive,MaEnglish seed,pending_human_review,Context-dependent insult
+മലയാളം സംസാരിക്കാം,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Neutral invitation
+ഇത് വളരെ നല്ല സിനിമയാണ്,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Positive review
+നിങ്ങളുടെ അഭിപ്രായം ഞാൻ ശ്രദ്ധിക്കുന്നു,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Respectful disagreement
+ഇന്നലെ നല്ല മഴ പെയ്തു,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Neutral fact
+നല്ല ജോലി ചെയ്തു,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Praise
+നമുക്ക് спокойно discuss ചെയ്യാം,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Code-mixed respectful request
+ഞാൻ ഈ തീരുമാനത്തിൽ सहमत അല്ല,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Code-mixed disagreement
+നിങ്ങൾ എന്ത് പറയുന്നുവെന്ന് ശരിയല്ല,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Disagreement
+ഇത് ഒരു നല്ല പദ്ധതി ആണെന്ന് കരുതുന്നു,Malayalam,Non-offensive,MaEnglish seed,pending_human_review,Opinion
+ഈ നടൻ മണ്ടനാണ്,Malayalam,Offensive,MaEnglish seed,pending_human_review,Direct insult
+നീ വലിയ മണ്ടനാണ്,Malayalam,Offensive,MaEnglish seed,pending_human_review,Direct insult
+നിന്റെ ഉത്തരം പൂർണ്ണമായി waste ആണ്,Malayalam,Offensive,MaEnglish seed,pending_human_review,Code-mixed insult
+ഈ പരിപാടി പാഴാണ്,Malayalam,Offensive,MaEnglish seed,pending_human_review,Insult
+നിനക്ക് തലയിൽ കുഴപ്പമുണ്ട്,Malayalam,Offensive,MaEnglish seed,pending_human_review,Personal insult
+പോടാ മണ്ടൻ,Malayalam,Offensive,MaEnglish seed,pending_human_review,Direct insult
+ഈ ഭ്രഷ്ടൻ എല്ലാം നശിപ്പിച്ചു,Malayalam,Offensive,MaEnglish seed,pending_human_review,Insult
+നീ ശരിക്കും കക്കൂസ് ആണ്,Malayalam,Offensive,MaEnglish seed,pending_human_review,Profanity and insult
+പാഴ് കാര്യങ്ങൾ പറയരുത്,Malayalam,Offensive,MaEnglish seed,pending_human_review,Insult

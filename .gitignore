@@ -1,0 +1,23 @@
+# Python environments and caches
+.venv/
+.venv311/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local configuration and runtime data
+.env
+.env.*
+!.env.example
+*.log
+data/
+datasets/*
+!datasets/seed_examples_pending_review.csv
+saved_models/
+uploads/
+reports/
+
+# Frontend dependencies and build output
+node_modules/
+frontend/dist/
