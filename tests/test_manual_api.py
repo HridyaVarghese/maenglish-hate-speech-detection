@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from maenglish.backend.routes import manual_routes
 from maenglish.backend.main import app
 from maenglish.backend.services import manual_model_service
+from maenglish.backend.services import hate_detection_service
 from maenglish.backend.services.social_link_service import (
     ExtractedText,
     SocialContent,
@@ -10,6 +11,19 @@ from maenglish.backend.services.social_link_service import (
 
 
 client = TestClient(app)
+
+
+def test_hate_model_unavailable_is_reported_as_uncertain(monkeypatch) -> None:
+    monkeypatch.setattr(hate_detection_service, "_load_model", lambda: False)
+
+    prediction, confidence, notice = hate_detection_service.analyse_hate_comment(
+        "This is an English comment",
+        "English",
+    )
+
+    assert prediction == "Uncertain"
+    assert confidence is None
+    assert "uncertain" in notice.lower()
 
 
 def test_health_endpoint_reports_missing_model() -> None:
@@ -81,12 +95,13 @@ def test_short_manglish_phrase_is_not_mislabeled_as_mixed_code() -> None:
     payload = response.json()
     assert payload["detected_language"] == "Manglish"
     assert payload["offensive_prediction"] == "Offensive"
-    assert payload["hate_prediction"] is None
+    assert payload["hate_prediction"] == "Uncertain"
+    assert payload["review_required"] is True
     assert "English only" in payload["hate_notice"]
     assert payload["hate_category"] is None
 
 
-def test_english_safe_text_gets_hate_estimate() -> None:
+def test_english_hate_prediction_abstains_for_legacy_label_schema() -> None:
     response = client.post(
         "/api/analyze/manual",
         json={"text": "I like this movie"},
@@ -94,8 +109,9 @@ def test_english_safe_text_gets_hate_estimate() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["detected_language"] == "English"
-    assert payload["hate_prediction"] == "Non-Hate"
-    assert payload["hate_confidence"] is not None
+    assert payload["hate_prediction"] == "Uncertain"
+    assert payload["hate_confidence"] is None
+    assert payload["review_required"] is True
 
 
 def test_safe_demo_comment_remains_non_offensive() -> None:
@@ -127,7 +143,7 @@ def test_low_confidence_language_is_not_reported_as_manglish() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["detected_language"] == "Uncertain"
-    assert payload["hate_prediction"] is None
+    assert payload["hate_prediction"] == "Uncertain"
     assert "could not be identified confidently" in payload["hate_notice"]
 
 
@@ -144,7 +160,15 @@ def test_source_endpoint_analyzes_public_link_content(monkeypatch) -> None:
     async def fake_extract(_url: str) -> SocialContent:
         return SocialContent(
             platform="Instagram",
-            items=[ExtractedText(text="You are stupid", source="post_text")],
+            items=[
+                ExtractedText(
+                    text="You are stupid",
+                    source="comment",
+                    comment_id="yt-comment-id",
+                    parent_comment_id="yt-parent-id",
+                    published_at="2025-01-01T12:00:00Z",
+                )
+            ],
             note="Only publicly exposed text was analyzed.",
         )
 
@@ -157,7 +181,10 @@ def test_source_endpoint_analyzes_public_link_content(monkeypatch) -> None:
     payload = response.json()
     assert payload["summary"]["platform"] == "Instagram"
     assert payload["comments"][0]["offensive_prediction"] == "Offensive"
-    assert payload["comments"][0]["content_source"] == "post_text"
+    assert payload["comments"][0]["content_source"] == "comment"
+    assert payload["comments"][0]["comment_id"] == "yt-comment-id"
+    assert payload["comments"][0]["parent_comment_id"] == "yt-parent-id"
+    assert payload["comments"][0]["published_at"] == "2025-01-01T12:00:00Z"
 
 
 def test_source_endpoint_includes_pasted_link_comments(monkeypatch) -> None:
@@ -241,7 +268,7 @@ def test_clear_english_insult_is_not_hidden_by_sparse_baseline() -> None:
     assert payload["offensive_prediction"] == "Offensive"
 
 
-def test_targeted_putdown_is_offensive_but_not_automatically_hate() -> None:
+def test_offensive_prediction_is_separate_from_unavailable_hate_prediction() -> None:
     response = client.post(
         "/api/analyze/manual",
         json={"text": "u are a bad girl"},
@@ -249,10 +276,8 @@ def test_targeted_putdown_is_offensive_but_not_automatically_hate() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["offensive_prediction"] == "Offensive"
-    assert payload["hate_prediction"] == "Non-Hate"
-    assert "personal insult is not automatically hate speech" in (
-        payload["hate_notice"].lower()
-    )
+    assert payload["hate_prediction"] == "Uncertain"
+    assert payload["review_required"] is True
 
 
 def test_malayalam_script_is_reported_as_malayalam() -> None:
@@ -281,7 +306,15 @@ def test_post_analysis_and_retrieval() -> None:
 
     retrieved = client.get(f"/api/analyze/{analysis_id}")
     assert retrieved.status_code == 200
-    assert retrieved.json()["analysis_id"] == analysis_id
+    stored = retrieved.json()
+    assert stored["analysis_id"] == analysis_id
+    assert stored["summary"]["hate"] >= 0
+    assert stored["summary"]["offensive_not_hate"] >= 0
+    assert all(
+        isinstance(comment["hate_prediction"], str)
+        and isinstance(comment["review_required"], bool)
+        for comment in stored["comments"]
+    )
 
 
 def test_pdf_report_download() -> None:

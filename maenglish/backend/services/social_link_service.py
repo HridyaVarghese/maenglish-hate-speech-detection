@@ -18,6 +18,7 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
 MAX_REDIRECTS = 3
 MAX_YOUTUBE_COMMENTS = 200
+MAX_YOUTUBE_COMMENTS_HARD_LIMIT = 2000
 YOUTUBE_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 SUPPORTED_HOSTS = {
     "facebook.com": "Facebook",
@@ -46,6 +47,9 @@ class ExtractedText:
     text: str
     source: str
     timestamp_seconds: float | None = None
+    comment_id: str | None = None
+    parent_comment_id: str | None = None
+    published_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -345,13 +349,70 @@ async def _fetch_youtube_comments(
         return [], "unavailable"
 
     endpoint = "https://youtube.googleapis.com/youtube/v3/commentThreads"
+    replies_endpoint = "https://youtube.googleapis.com/youtube/v3/comments"
+    raw_limit = os.environ.get("MAENGLISH_MAX_YOUTUBE_COMMENTS")
+    try:
+        comment_limit = int(raw_limit) if raw_limit else MAX_YOUTUBE_COMMENTS
+    except ValueError as error:
+        raise RuntimeError(
+            "MAENGLISH_MAX_YOUTUBE_COMMENTS must be a positive integer."
+        ) from error
+    if not 1 <= comment_limit <= MAX_YOUTUBE_COMMENTS_HARD_LIMIT:
+        raise RuntimeError(
+            "MAENGLISH_MAX_YOUTUBE_COMMENTS must be between 1 and "
+            f"{MAX_YOUTUBE_COMMENTS_HARD_LIMIT}."
+        )
+
     comments: list[ExtractedText] = []
+    seen_comment_ids: set[str] = set()
     page_token: str | None = None
-    while len(comments) < MAX_YOUTUBE_COMMENTS:
+    seen_page_tokens: set[str] = set()
+    partial = False
+
+    def append_comment(
+        comment: object,
+        source: str,
+        parent_comment_id: str | None = None,
+    ) -> None:
+        if len(comments) >= comment_limit or not isinstance(comment, dict):
+            return
+        snippet = comment.get("snippet", {})
+        if not isinstance(snippet, dict):
+            return
+        text = snippet.get("textDisplay") or snippet.get("textOriginal")
+        if not isinstance(text, str) or not text.strip():
+            return
+        comment_id = comment.get("id")
+        if isinstance(comment_id, str) and comment_id in seen_comment_ids:
+            return
+        reply_parent_id = snippet.get("parentId") or parent_comment_id
+        published_at = snippet.get("publishedAt")
+        if isinstance(comment_id, str):
+            seen_comment_ids.add(comment_id)
+        comments.append(
+            ExtractedText(
+                text=text,
+                source=source,
+                comment_id=comment_id if isinstance(comment_id, str) else None,
+                parent_comment_id=(
+                    reply_parent_id
+                    if isinstance(reply_parent_id, str)
+                    else None
+                ),
+                published_at=(
+                    published_at if isinstance(published_at, str) else None
+                ),
+            )
+        )
+
+    def failed_status() -> str:
+        return "partial" if comments else "unavailable"
+
+    while len(comments) < comment_limit:
         params = {
             "part": "snippet,replies",
             "videoId": video_id,
-            "maxResults": "100",
+            "maxResults": str(min(100, comment_limit - len(comments))),
             "textFormat": "plainText",
             "order": "time",
             "key": api_key,
@@ -361,25 +422,23 @@ async def _fetch_youtube_comments(
         try:
             response = await client.get(endpoint, params=params)
         except httpx.HTTPError:
-            status = "partial" if comments else "temporarily_unavailable"
-            return _unique_items(comments), status
+            return _unique_items(comments), (
+                "partial" if comments else "temporarily_unavailable"
+            )
         if response.status_code >= 400:
-            status = "partial" if comments else "unavailable"
-            return _unique_items(comments), status
+            return _unique_items(comments), failed_status()
         try:
             payload = response.json()
         except ValueError:
-            status = "partial" if comments else "unavailable"
-            return _unique_items(comments), status
+            return _unique_items(comments), failed_status()
         if (
             not isinstance(payload, dict)
             or "error" in payload
             or not isinstance(payload.get("items"), list)
         ):
-            status = "partial" if comments else "unavailable"
-            return _unique_items(comments), status
+            return _unique_items(comments), failed_status()
 
-        for thread in payload["items"]:
+        for thread_index, thread in enumerate(payload["items"]):
             if not isinstance(thread, dict):
                 continue
             snippet = thread.get("snippet", {})
@@ -388,20 +447,13 @@ async def _fetch_youtube_comments(
                 if isinstance(snippet, dict)
                 else {}
             )
-            top_level = (
-                top_comment.get("snippet", {})
+            top_comment_id = (
+                top_comment.get("id")
                 if isinstance(top_comment, dict)
-                else {}
+                and isinstance(top_comment.get("id"), str)
+                else None
             )
-            if isinstance(top_level, dict):
-                comment_text = top_level.get("textDisplay")
-                if isinstance(comment_text, str) and comment_text.strip():
-                    comments.append(
-                        ExtractedText(
-                            text=comment_text,
-                            source="comment",
-                        )
-                    )
+            append_comment(top_comment, "comment")
             reply_data = thread.get("replies", {})
             replies = (
                 reply_data.get("comments", [])
@@ -410,29 +462,110 @@ async def _fetch_youtube_comments(
             )
             if not isinstance(replies, list):
                 replies = []
+            embedded_reply_ids: set[str] = set()
             for reply in replies:
-                if len(comments) >= MAX_YOUTUBE_COMMENTS:
+                if len(comments) >= comment_limit:
+                    partial = True
                     break
-                if not isinstance(reply, dict):
-                    continue
-                reply_snippet = reply.get("snippet", {})
-                if not isinstance(reply_snippet, dict):
-                    continue
-                reply_text = reply_snippet.get("textDisplay")
-                if isinstance(reply_text, str) and reply_text.strip():
-                    comments.append(
-                        ExtractedText(
-                            text=reply_text,
-                            source="comment_reply",
+                if isinstance(reply, dict) and isinstance(reply.get("id"), str):
+                    embedded_reply_ids.add(reply["id"])
+                append_comment(reply, "comment_reply", top_comment_id)
+
+            thread_snippet = snippet if isinstance(snippet, dict) else {}
+            total_reply_count = thread_snippet.get("totalReplyCount", 0)
+            if (
+                isinstance(total_reply_count, int)
+                and total_reply_count > len(embedded_reply_ids)
+                and top_comment_id
+            ):
+                reply_page_token: str | None = None
+                seen_reply_page_tokens: set[str] = set()
+                fetched_reply_ids = set(embedded_reply_ids)
+                while (
+                    len(fetched_reply_ids) < total_reply_count
+                    and len(comments) < comment_limit
+                ):
+                    reply_params = {
+                        "part": "snippet",
+                        "parentId": top_comment_id,
+                        "maxResults": str(min(100, comment_limit - len(comments))),
+                        "textFormat": "plainText",
+                        "key": api_key,
+                    }
+                    if reply_page_token:
+                        reply_params["pageToken"] = reply_page_token
+                    if (
+                        reply_page_token is not None
+                        and reply_page_token in seen_reply_page_tokens
+                    ):
+                        partial = True
+                        break
+                    if reply_page_token:
+                        seen_reply_page_tokens.add(reply_page_token)
+                    try:
+                        reply_response = await client.get(
+                            replies_endpoint,
+                            params=reply_params,
                         )
-                    )
-            if len(comments) >= MAX_YOUTUBE_COMMENTS:
+                        if reply_response.status_code >= 400:
+                            partial = True
+                            break
+                        reply_payload = reply_response.json()
+                    except (httpx.HTTPError, ValueError):
+                        partial = True
+                        break
+                    if (
+                        not isinstance(reply_payload, dict)
+                        or not isinstance(reply_payload.get("items"), list)
+                    ):
+                        partial = True
+                        break
+                    reply_count_before_page = len(fetched_reply_ids)
+                    for reply in reply_payload["items"]:
+                        if not isinstance(reply, dict):
+                            continue
+                        reply_id = reply.get("id")
+                        if isinstance(reply_id, str):
+                            fetched_reply_ids.add(reply_id)
+                        if reply_id not in embedded_reply_ids:
+                            append_comment(
+                                reply,
+                                "comment_reply",
+                                top_comment_id,
+                            )
+                        if len(comments) >= comment_limit:
+                            partial = True
+                            break
+                    reply_page_token = reply_payload.get("nextPageToken")
+                    if (
+                        reply_page_token
+                        and len(fetched_reply_ids) == reply_count_before_page
+                    ):
+                        partial = True
+                        break
+                    if not isinstance(reply_page_token, str) or not reply_page_token:
+                        if len(fetched_reply_ids) < total_reply_count:
+                            partial = True
+                        break
+                if len(fetched_reply_ids) < total_reply_count:
+                    partial = True
+
+            if len(comments) >= comment_limit:
+                if (
+                    payload.get("nextPageToken")
+                    or thread_index < len(payload["items"]) - 1
+                ):
+                    partial = True
                 break
 
         page_token = payload.get("nextPageToken")
         if not isinstance(page_token, str) or not page_token:
             break
-    return _unique_items(comments), "retrieved"
+        if page_token in seen_page_tokens:
+            partial = True
+            break
+        seen_page_tokens.add(page_token)
+    return _unique_items(comments), "partial" if partial else "retrieved"
 
 
 async def _extract_public_media(
@@ -554,10 +687,15 @@ def _unique_texts(values: list[object]) -> list[str]:
 
 def _unique_items(items: list[ExtractedText]) -> list[ExtractedText]:
     unique_items = []
-    seen: set[tuple[str, str, float | None]] = set()
+    seen: set[tuple[str | None, str, str, float | None]] = set()
     for item in items:
         text = " ".join(item.text.split())
-        key = (text, item.source, item.timestamp_seconds)
+        key = (
+            item.comment_id,
+            text,
+            item.source,
+            item.timestamp_seconds,
+        )
         if text and key not in seen:
             seen.add(key)
             unique_items.append(
@@ -565,6 +703,9 @@ def _unique_items(items: list[ExtractedText]) -> list[ExtractedText]:
                     text=text[:5000],
                     source=item.source,
                     timestamp_seconds=item.timestamp_seconds,
+                    comment_id=item.comment_id,
+                    parent_comment_id=item.parent_comment_id,
+                    published_at=item.published_at,
                 )
             )
     return unique_items

@@ -12,15 +12,18 @@ class SourceAnalysisRequest(BaseModel):
 
 class ManualAnalysisResponse(BaseModel):
     comment_id: str
+    parent_comment_id: str | None = None
+    published_at: str | None = None
     original_text: str
     detected_language: str
     offensive_prediction: str
     content_source: str | None = None
     timestamp_seconds: float | None = None
-    hate_prediction: str | None = None
+    hate_prediction: str = "Uncertain"
     hate_confidence: float | None = None
     hate_notice: str = "Hate classification is unavailable."
     hate_category: str | None
+    review_required: bool = False
     confidence: float | None = None
     explanation: dict[str, object]
     model_verified: bool = False

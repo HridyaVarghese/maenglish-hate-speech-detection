@@ -1,9 +1,13 @@
+from pathlib import Path
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
 from maenglish.backend.routes.manual_routes import router as manual_router
 from maenglish.backend.services.manual_model_service import models_loaded
 
+
+load_dotenv(Path(__file__).resolve().parent / "services" / ".env")
 
 app = FastAPI(
     title="MaEnglish",

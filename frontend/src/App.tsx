@@ -3,13 +3,16 @@ import type { FormEvent } from "react";
 
 type AnalysisResult = {
   comment_id: string;
+  parent_comment_id: string | null;
+  published_at: string | null;
   original_text: string;
   content_source: string | null;
   timestamp_seconds: number | null;
   detected_language: string;
   offensive_prediction: string;
-  hate_prediction: string | null;
+  hate_prediction: string;
   hate_confidence: number | null;
+  review_required: boolean;
   hate_notice: string;
   hate_category: string | null;
   confidence: number | null;
@@ -336,6 +339,20 @@ export default function App() {
                   <strong>{linkResult.comments.length}</strong>
                 </article>
                 <article>
+                  <span>Offensive</span>
+                  <strong>{String(linkResult.summary.offensive ?? 0)}</strong>
+                </article>
+                <article>
+                  <span>Hate</span>
+                  <strong>{String(linkResult.summary.hate ?? 0)}</strong>
+                </article>
+                <article>
+                  <span>Offensive, not hate</span>
+                  <strong>
+                    {String(linkResult.summary.offensive_not_hate ?? 0)}
+                  </strong>
+                </article>
+                <article>
                   <span>Comment status</span>
                   <strong>{commentRetrievalLabel}</strong>
                   {pastedCommentCount > 0 && (
@@ -357,21 +374,29 @@ export default function App() {
               {linkResult.comments.map((comment, index) => (
                 <article className="explanation" key={`${comment.comment_id}-${index}`}>
                   <span>
+                    {comment.comment_id}
+                    {comment.parent_comment_id &&
+                      ` · reply to ${comment.parent_comment_id}`}
+                    {" · "}
                     {(comment.content_source ?? "post_text").replace(/_/g, " ")}
                     {comment.timestamp_seconds !== null &&
                       ` · ${Math.floor(comment.timestamp_seconds)}s`}
                     {" · "}
                     {comment.detected_language}
+                    {comment.published_at && ` · ${comment.published_at}`}
                   </span>
                   <p>
                     <strong>Offensive: {comment.offensive_prediction}</strong>
                     {" | "}
                     <strong>
-                      Hate: {comment.hate_prediction ?? "Unavailable"}
+                      Hate: {comment.hate_prediction ?? "Uncertain"}
                     </strong>
                     {" - "}
                     {comment.original_text}
                   </p>
+                  {comment.review_required && (
+                    <small>Review required</small>
+                  )}
                   <small>{comment.hate_notice}</small>
                 </article>
               ))}

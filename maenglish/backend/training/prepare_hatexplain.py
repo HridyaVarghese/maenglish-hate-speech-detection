@@ -6,6 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from maenglish.backend.training.clean_datasets import clean_text
+from maenglish.backend.training.label_mapping import (
+    hate_label_from_broad_abuse,
+)
 
 
 LABELS = {"hatespeech", "offensive", "normal"}
@@ -13,7 +16,9 @@ SPLIT_NAMES = {"train": "train", "val": "dev", "test": "test"}
 OUTPUT_COLUMNS = [
     "text",
     "language",
+    "broad_abuse_label",
     "hate_label",
+    "identity_hate_label",
     "hate_category",
     "offensive_label",
     "source_label",
@@ -110,11 +115,21 @@ def prepare_hatexplain(
                 }
             )
             votes = Counter(annotation["label"] for annotation in annotations)
+            broad_abuse_label = {
+                "hatespeech": "Hate/Abusive",
+                "normal": "Non-hate",
+            }.get(label, "")
             rows.append(
                 {
                     "text": text,
                     "language": "English",
-                    "hate_label": "Hate" if label == "hatespeech" else "Non-Hate",
+                    "broad_abuse_label": broad_abuse_label,
+                    "hate_label": (
+                        hate_label_from_broad_abuse(broad_abuse_label)
+                        if broad_abuse_label
+                        else None
+                    ),
+                    "identity_hate_label": "",
                     "hate_category": "",
                     "offensive_label": (
                         "Non-offensive" if label == "normal" else "Offensive"

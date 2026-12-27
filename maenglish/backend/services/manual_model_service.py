@@ -8,6 +8,9 @@ import numpy as np
 
 from maenglish.backend.preprocessing.text_cleaner import clean_text
 from maenglish.backend.schemas import ManualAnalysisResponse
+from maenglish.backend.services.hate_detection_service import (
+    analyse_hate_comment,
+)
 from maenglish.backend.services.offensive_policy import has_direct_insult
 
 
@@ -42,16 +45,14 @@ ENGLISH_GREETING_PATTERN = re.compile(
 
 _language_model: Any | None = None
 _offensive_model: Any | None = None
-_hate_model: Any | None = None
 _language_metrics: dict[str, Any] | None = None
 _offensive_metrics: dict[str, Any] | None = None
-_hate_metrics: dict[str, Any] | None = None
 
 
 def _load_models() -> bool:
     global _language_model, _offensive_model
     global _language_metrics, _offensive_metrics
-    global _hate_model, _hate_metrics, _models_initialized
+    global _models_initialized
 
     if _models_initialized:
         return True
@@ -74,14 +75,6 @@ def _load_models() -> bool:
         _offensive_metrics = json.loads(
             offensive_metrics_path.read_text(encoding="utf-8")
         )
-    hate_path = BASELINE_ROOT / "hate" / "model.joblib"
-    if hate_path.exists():
-        _hate_model = joblib.load(hate_path)
-        hate_metrics_path = BASELINE_ROOT / "hate" / "metrics.json"
-        if hate_metrics_path.exists():
-            _hate_metrics = json.loads(
-                hate_metrics_path.read_text(encoding="utf-8")
-            )
     _models_initialized = True
     return True
 
@@ -177,42 +170,10 @@ def analyse_baseline_comment(text: str) -> ManualAnalysisResponse:
         _offensive_model,
         normalised,
     )
-    hate_prediction = None
-    hate_confidence = None
-    if _hate_model is None:
-        hate_notice = "No hate/non-hate model is loaded."
-    elif language != "English":
-        if language == "Uncertain":
-            hate_notice = (
-                "Hate prediction is unavailable because the language "
-                "could not be identified confidently."
-            )
-        else:
-            hate_notice = (
-                "Hate prediction is unavailable for this language; "
-                "the current hate model is trained on English only."
-            )
-    else:
-        hate_prediction, hate_confidence = _probability(
-            _hate_model,
-            normalised,
-        )
-        hate_macro_f1 = (
-            _hate_metrics["test"]["macro_f1"] if _hate_metrics else None
-        )
-        hate_notice = (
-            "English-only HateXplain model estimate. "
-            f"Test macro F1: {hate_macro_f1:.3f}. "
-            "Review predictions before taking action. "
-            "A personal insult is not automatically hate speech; "
-            "context and target matter."
-            if hate_macro_f1 is not None
-            else (
-                "English-only HateXplain model estimate. Review before use. "
-                "A personal insult is not automatically hate speech; "
-                "context and target matter."
-            )
-        )
+    hate_prediction, hate_confidence, hate_notice = analyse_hate_comment(
+        normalised,
+        language,
+    )
     confidence = offensive_score
 
     important_words = _top_features(
@@ -245,6 +206,13 @@ def analyse_baseline_comment(text: str) -> ManualAnalysisResponse:
         hate_prediction=hate_prediction,
         hate_confidence=hate_confidence,
         hate_notice=hate_notice,
+        review_required=(
+            hate_prediction == "Uncertain"
+            or (
+                offensive == "Non-offensive"
+                and hate_prediction == "Hate"
+            )
+        ),
         hate_category=None,
         confidence=confidence,
         explanation=explanation,

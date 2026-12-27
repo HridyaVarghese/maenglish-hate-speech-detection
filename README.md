@@ -36,8 +36,12 @@ restrictions; only accessible media is analyzed.
 
 Reddit can provide public post text, preview media, and up to 20 comments.
 YouTube comments/replies can be fetched through the official Data API when
-`MAENGLISH_YOUTUBE_API_KEY` is configured; otherwise the link title and any
-accessible thumbnail are analyzed and the UI reports comments as unconfigured.
+`MAENGLISH_YOUTUBE_API_KEY` is configured in the process environment or in
+`maenglish/backend/services/.env`. Pagination and additional reply pages are
+retrieved up to `MAENGLISH_MAX_YOUTUBE_COMMENTS` (default 200; maximum 2,000).
+Results preserve YouTube comment IDs, parent IDs, and publication timestamps.
+If retrieval stops at the configured limit or fails after partial results,
+the UI reports that status.
 Instagram/Facebook comments are not retrieved without an authorized platform
 API integration. The social-link form includes an optional field for manually
 pasted comments, one per line. The report shows whether comments were fetched
@@ -72,6 +76,33 @@ and use each dataset according to its provider's terms. Seed examples in
 data. Only rows explicitly marked `human_verified` are added to the training
 split; they never enter dev/test.
 
+The 17-row `MaEnglish_comments_broad_abuse_labels.csv` input is preserved as
+`datasets/review/broad_abuse_review.csv`. This review queue is git-ignored and
+is not read by any training command. `broad_abuse_label` is kept separate from
+the preserved `provisional_broad_abuse_label`; the review queue carries the
+source value in both fields, and `hate_label` is mapped from
+`broad_abuse_label`: `Hate/Abusive` becomes `Hate`, and `Non-hate` becomes
+`Non-Hate`.
+`offensive_label` remains a separate task; `identity_hate_label` is optional
+and is never inferred from broad abuse. The queue remains
+`pending_human_review`, so mapped labels are not training data until a person
+verifies them.
+
+Use `Offensive` / `Non-offensive` / `Uncertain` for offensive language,
+`Hate/Abusive` / `Non-hate` / `Uncertain` for broad abuse, and optionally
+`Hate` / `Non-Hate` / `Uncertain` for identity-based hate. Mark a row
+`human_verified` only after checking its context. Run the language-independent
+label mapping with:
+
+```powershell
+python -m maenglish.backend.training.prepare_broad_abuse --input datasets\review\broad_abuse_review.csv --output datasets\review\broad_abuse_review.csv
+```
+
+Record manually reviewed spelling variants with the same
+`spelling_variant_group`; do not create synthetic variants and treat them as
+human-labelled data. Expand coverage with reviewed Malayalam-script,
+Manglish, and code-mixed comments, including real spelling variations.
+
 ```powershell
 python -m maenglish.backend.training.clean_datasets
 python -m maenglish.backend.training.prepare_hatexplain
@@ -92,9 +123,12 @@ data terms and attribution requirements. Place `dataset.json` and
 `post_id_divisions.json` in `datasets/raw/hatexplain`. The preparation command
 preserves the published train/validation/test split, removes repeated text
 across splits, and requires a strict majority among the original annotations.
-It preserves the majority source label and derives binary `hate_label` and
-`offensive_label` targets. Target communities are preserved separately and are
-not treated as hate categories.
+It preserves the majority source label. `hatespeech` maps through
+`broad_abuse_label=Hate/Abusive` to operational `hate_label=Hate`; `normal`
+maps through `Non-hate` to `Non-Hate`. The source `offensive` class retains its
+separate `offensive_label` and receives no hate target unless broad abuse is
+annotated; offensive is not automatically hate. `identity_hate_label` remains
+an optional separate annotation.
 
 ```powershell
 python -m maenglish.backend.training.prepare_hatexplain
@@ -102,9 +136,12 @@ python -m maenglish.backend.training.train_baselines --task hate
 ```
 
 This trains an English-only candidate under `saved_models\baselines\hate`.
-The API uses it only when the detected language is English; it returns no
-hate estimate for other languages instead of guessing. Cite Mathew et al.
-(AAAI 2021) when
+The trainer records the label schema in its metrics. The API abstains with
+`Uncertain` when the model is missing or its metrics lack the current
+operational broad-abuse schema; the existing local model uses the legacy
+mapping and is therefore not served as a current hate prediction. Other
+languages remain `Uncertain` until a suitable model is trained. Offensive and
+hate predictions remain independent. Cite Mathew et al. (AAAI 2021) when
 redistributing or publishing results. The downloaded data may contain
 offensive language.
 
@@ -131,8 +168,9 @@ Current results on the original held-out splits:
   and selective accuracy is 98.3%.
 - English HateXplain hate/non-hate candidate: 0.813 macro F1 on its published
   test split (593 hate and 1,323 non-hate examples). Hate-class precision is
-  0.724 and recall is 0.769. This result applies only to this English dataset,
-  not Malayalam, Manglish, or real-world platform links.
+  0.724 and recall is 0.769. This is a legacy result from the previous label
+  mapping; it does not measure the current broad-abuse target and must not be
+  used as its performance claim.
 
 The original offensive train/dev/test partitions are preserved. Duplicate text
 records are removed within and across splits (favoring train, then dev, then
@@ -143,19 +181,25 @@ non-hateful insults or represent a hate-speech classifier.
 
 ## Data needed for hate-speech training
 
-The current hate model covers English only. To expand hate vs. non-hate
-training to Malayalam, Manglish, and code-mixed text, provide a CSV or Excel
-file with at least these columns:
+The current hate model covers English only. In this project, the operational
+`Hate` label includes broad abuse such as personal insults, theri, profanity,
+threats, and targeted abuse; it is not restricted to identity-based hate. To
+expand training to Malayalam, Manglish, and code-mixed text, provide a CSV or
+Excel file with at least these columns:
 
 ```text
-text,language,label,platform,content_type,annotation_status,annotator_id,notes
+text,language,offensive_label,broad_abuse_label,hate_label,identity_hate_label,platform,content_type,annotation_status,annotator_id,notes
 ```
 
-Use consistent `label` values such as `hate` and `not_hate`, and mark rows
-`human_verified` only after a person has checked the text and label. Include
-Malayalam-script, Manglish/Latin transliteration, English, and code-mixed
-examples. Keep non-hateful insults, neutral discussion, quoted/reported
-language, and identity-targeted hate distinct in the annotation guidance.
+Keep `offensive_label`, `broad_abuse_label`, and optional
+`identity_hate_label` as separate fields. Map `Hate/Abusive` to operational
+`hate_label=Hate` and `Non-hate` to `hate_label=Non-Hate`; do not map an
+offensive label directly to hate. Mark rows `human_verified` only after a
+person has checked the text and labels. Include Malayalam-script,
+Manglish/Latin transliteration, English, and code-mixed examples, including
+manually checked spelling variants. Keep non-hateful insults, neutral
+discussion, quoted/reported language, and identity-targeted hate distinct in
+the annotation guidance.
 Remove usernames and private/personal information. Where possible, have two
 people label each example and resolve disagreements. Keep examples from the
 same post/thread in only one split to avoid evaluation leakage. Do not include

@@ -110,25 +110,33 @@ def _manual_list(
     texts: list[str] | list[ExtractedText],
 ) -> list[ManualAnalysisResponse]:
     results = []
-    for item in texts:
+    for index, item in enumerate(texts, start=1):
         if isinstance(item, ExtractedText):
             text = item.text
             source = item.source
             timestamp_seconds = item.timestamp_seconds
+            comment_id = item.comment_id or f"C{index:03d}"
+            parent_comment_id = item.parent_comment_id
+            published_at = item.published_at
         else:
             text = item
             source = None
             timestamp_seconds = None
+            comment_id = f"C{index:03d}"
+            parent_comment_id = None
+            published_at = None
         cleaned = text.strip()
         if cleaned:
             result = analyse_baseline_comment(cleaned)
-            if source is not None:
-                result = result.model_copy(
-                    update={
-                        "content_source": source,
-                        "timestamp_seconds": timestamp_seconds,
-                    }
-                )
+            result = result.model_copy(
+                update={
+                    "comment_id": comment_id,
+                    "parent_comment_id": parent_comment_id,
+                    "published_at": published_at,
+                    "content_source": source,
+                    "timestamp_seconds": timestamp_seconds,
+                }
+            )
             results.append(result)
     return results
 
@@ -142,6 +150,19 @@ def _summary(results: list[ManualAnalysisResponse]) -> dict[str, object]:
         "non_offensive": sum(
             result.offensive_prediction == "Non-offensive" for result in results
         ),
+        "hate": sum(result.hate_prediction == "Hate" for result in results),
+        "non_hate": sum(
+            result.hate_prediction == "Non-Hate" for result in results
+        ),
+        "offensive_not_hate": sum(
+            result.offensive_prediction == "Offensive"
+            and result.hate_prediction == "Non-Hate"
+            for result in results
+        ),
+        "uncertain_hate": sum(
+            result.hate_prediction == "Uncertain" for result in results
+        ),
+        "review_required": sum(result.review_required for result in results),
         "languages": dict(
             Counter(result.detected_language for result in results)
         ),

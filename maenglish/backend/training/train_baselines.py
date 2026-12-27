@@ -15,6 +15,10 @@ from sklearn.metrics import (
 )
 from sklearn.pipeline import FeatureUnion, Pipeline
 
+from maenglish.backend.training.label_mapping import (
+    HATE_LABEL_SCHEMA_VERSION,
+)
+
 
 TASKS = {
     "offensive": "offensive_label",
@@ -111,6 +115,11 @@ def train_task(frame: pd.DataFrame, task: str, target: str, output: Path) -> dic
 
     metrics = {
         "task": task,
+        **(
+            {"label_schema": HATE_LABEL_SCHEMA_VERSION}
+            if task == "hate"
+            else {}
+        ),
         "model_type": (
             "word+character TF-IDF with class-weighted Logistic Regression "
             "(C=4.0)"

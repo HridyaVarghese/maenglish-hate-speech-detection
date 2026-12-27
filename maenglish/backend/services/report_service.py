@@ -44,6 +44,10 @@ def generate_analysis_pdf(
         record.get("offensive_prediction", "Unknown")
         for record in records
     )
+    hate_predictions = Counter(
+        record.get("hate_prediction") or "Uncertain"
+        for record in records
+    )
     y = height - (
         166
         + (11 if summary.get("retrieval_note") else 0)
@@ -56,6 +60,9 @@ def generate_analysis_pdf(
     pdf.setFont("Helvetica", 11)
     for label, count in predictions.items():
         pdf.drawString(48, y, f"{label}: {count}")
+        y -= 18
+    for label, count in hate_predictions.items():
+        pdf.drawString(48, y, f"Hate {label}: {count}")
         y -= 18
 
     y -= 10
@@ -87,9 +94,16 @@ def generate_analysis_pdf(
                 "Language: "
                 f"{record.get('detected_language', 'Unknown')} | "
                 "Offensive: "
-                f"{record.get('offensive_prediction', 'Unknown')}"
+                f"{record.get('offensive_prediction', 'Unknown')} | "
+                f"Hate: {record.get('hate_prediction') or 'Uncertain'}"
             ),
         ]
+        if record.get("review_required"):
+            lines.append("Review required")
+        if record.get("parent_comment_id"):
+            lines.append(f"Parent comment: {record['parent_comment_id']}")
+        if record.get("published_at"):
+            lines.append(f"Published at: {record['published_at']}")
         confidence = record.get("confidence")
         if confidence is not None:
             lines.append(f"Confidence: {float(confidence):.3f}")

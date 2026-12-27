@@ -55,9 +55,15 @@ def test_hatexplain_prep_preserves_official_splits_and_separates_labels(
     assert [row["split"] for row in rows] == ["train", "dev", "test"]
     assert [row["hate_label"] for row in rows] == [
         "Hate",
-        "Non-Hate",
+        None,
         "Non-Hate",
     ]
+    assert [row["broad_abuse_label"] for row in rows] == [
+        "Hate/Abusive",
+        "",
+        "Non-hate",
+    ]
+    assert [row["identity_hate_label"] for row in rows] == ["", "", ""]
     assert [row["offensive_label"] for row in rows] == [
         "Offensive",
         "Offensive",

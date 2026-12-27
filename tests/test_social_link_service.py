@@ -182,6 +182,141 @@ def test_youtube_comments_are_parsed_from_api_responses(monkeypatch) -> None:
     ]
 
 
+def test_youtube_fetches_paged_threads_and_additional_replies(monkeypatch) -> None:
+    monkeypatch.setenv("MAENGLISH_YOUTUBE_API_KEY", "test-key")
+    monkeypatch.setenv("MAENGLISH_MAX_YOUTUBE_COMMENTS", "20")
+
+    def comment(comment_id, text, parent_id=None):
+        snippet = {
+            "textDisplay": text,
+            "publishedAt": "2025-01-01T12:00:00Z",
+        }
+        if parent_id:
+            snippet["parentId"] = parent_id
+        return {"id": comment_id, "snippet": snippet}
+
+    class FakeResponse:
+        status_code = 200
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+    class FakeClient:
+        async def get(self, url, params):
+            if url.endswith("commentThreads"):
+                assert params["videoId"] == "dQw4w9WgXcQ"
+                if params.get("pageToken") == "video-page-2":
+                    return FakeResponse(
+                        {"items": [{"snippet": {"topLevelComment": comment(
+                            "top-2",
+                            "Second top-level comment",
+                        )}}]}
+                    )
+                return FakeResponse(
+                    {
+                        "items": [
+                            {
+                                "snippet": {
+                                    "topLevelComment": comment(
+                                        "top-1",
+                                        "First top-level comment",
+                                    ),
+                                    "totalReplyCount": 3,
+                                },
+                                "replies": {
+                                    "comments": [
+                                        comment("reply-1", "Embedded reply", "top-1")
+                                    ]
+                                },
+                            }
+                        ],
+                        "nextPageToken": "video-page-2",
+                    }
+                )
+
+            assert params["parentId"] == "top-1"
+            if params.get("pageToken") == "reply-page-2":
+                return FakeResponse(
+                    {"items": [comment("reply-3", "Third reply", "top-1")]}
+                )
+            return FakeResponse(
+                {
+                    "items": [
+                        comment("reply-1", "Embedded reply", "top-1"),
+                        comment("reply-2", "Second reply", "top-1"),
+                    ],
+                    "nextPageToken": "reply-page-2",
+                }
+            )
+
+    comments, status = asyncio.run(
+        social_link_service._fetch_youtube_comments(
+            FakeClient(),
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        )
+    )
+
+    assert status == "retrieved"
+    assert [item.comment_id for item in comments] == [
+        "top-1",
+        "reply-1",
+        "reply-2",
+        "reply-3",
+        "top-2",
+    ]
+    assert comments[1].parent_comment_id == "top-1"
+    assert comments[1].published_at == "2025-01-01T12:00:00Z"
+
+
+def test_youtube_limit_reports_partial_results(monkeypatch) -> None:
+    monkeypatch.setenv("MAENGLISH_YOUTUBE_API_KEY", "test-key")
+    monkeypatch.setenv("MAENGLISH_MAX_YOUTUBE_COMMENTS", "1")
+
+    class FakeResponse:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {
+                "items": [
+                    {
+                        "snippet": {
+                            "topLevelComment": {
+                                "id": "first",
+                                "snippet": {"textDisplay": "First comment"},
+                            }
+                        }
+                    },
+                    {
+                        "snippet": {
+                            "topLevelComment": {
+                                "id": "second",
+                                "snippet": {"textDisplay": "Second comment"},
+                            }
+                        }
+                    },
+                ]
+            }
+
+    class FakeClient:
+        async def get(self, _url, params):
+            assert params["maxResults"] == "1"
+            return FakeResponse()
+
+    comments, status = asyncio.run(
+        social_link_service._fetch_youtube_comments(
+            FakeClient(),
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        )
+    )
+
+    assert status == "partial"
+    assert [item.comment_id for item in comments] == ["first"]
+
+
 def test_youtube_partial_comment_fetch_reports_retrieved_items(monkeypatch) -> None:
     monkeypatch.setenv("MAENGLISH_YOUTUBE_API_KEY", "test-key")
 
